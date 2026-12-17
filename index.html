@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顧客リスト — C&amp;K</title>
+<style>
+:root {
+  --canvas: #f4f5f9;
+  --surface: #ffffff;
+  --sunken: #f7f8fb;
+  --line: #e2e5ee;
+  --line-strong: #c8cedb;
+  --ink: #171b27;
+  --ink-2: #485166;
+  --ink-3: #5b6478;
+  --blue: #1f56c8;
+  --blue-hover: #1946a6;
+  --blue-tint: #eaf0fc;
+  --blue-soft: #9db8ee;
+  --purple: #6a3fcf;
+  --purple-tint: #f1ecfc;
+  --muted: #b8bccb;
+  --wait: #dde1ea;
+  --danger: #b42318;
+  --radius: 6px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px; line-height: 1.55; color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--canvas); display: grid; grid-template-rows: auto auto 1fr; height: 100vh; overflow: hidden; }
+::selection { background: var(--purple-tint); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--blue); text-underline-offset: 3px; }
+.svg { width: 18px; height: 18px; flex: none; }
+.svg.sm { width: 15px; height: 15px; }
+.num { font-variant-numeric: tabular-nums; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* 上の帯 */
+.top { display: flex; align-items: center; gap: 16px; height: 54px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+.top h1 span { color: var(--ink-3); font-weight: 400; margin-left: 8px; font-size: 13px; }
+.search { flex: 1; max-width: 420px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink-3); background: var(--surface); }
+.search:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-tint); }
+.search input { flex: 1; border: 0; outline: 0; min-width: 0; background: none; color: var(--ink); }
+.sample { margin-left: auto; font-size: 12px; color: var(--purple); background: var(--purple-tint); padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+
+/* 進み具合 */
+.progress { padding: 14px 20px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--wait); }
+.bar i { display: block; height: 100%; transition: width .5s var(--ease); }
+.bar i + i { box-shadow: -2px 0 0 var(--surface); }
+.st-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+.st { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; color: var(--ink-2); transition: border-color .15s, background .15s; }
+.st:hover { border-color: var(--line-strong); }
+.st b { color: var(--ink); font-size: 15px; }
+.st[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-tint); color: var(--blue); }
+.st[aria-pressed="true"] b { color: var(--blue); }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.st-today { margin-left: auto; }
+.st-today[aria-pressed="true"] { border-color: var(--purple); background: var(--purple-tint); color: var(--purple); }
+.st-today[aria-pressed="true"] b { color: var(--purple); }
+
+/* 本体 */
+.main { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); min-height: 0; }
+.listcol { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.filters { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+.filters select { height: 32px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 8px; background: var(--surface); }
+.filters .cnt { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+.list { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; position: relative; transition: background .12s; }
+.row:hover { background: var(--sunken); }
+.row[aria-selected="true"] { background: var(--blue-tint); }
+.row[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--blue); }
+.row .nm { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub { color: var(--ink-3); font-size: 12px; grid-column: 1; }
+.row .right { grid-row: 1 / 3; grid-column: 2; text-align: right; display: grid; gap: 4px; justify-items: end; align-content: center; }
+.row .when { font-size: 12px; color: var(--ink-3); }
+.row .when.due { color: var(--purple); font-weight: 700; }
+.tally { display: inline-flex; gap: 3px; }
+.tally i { width: 6px; height: 14px; border-radius: 2px; background: var(--blue-soft); }
+.tally i.ok { background: var(--blue); }
+.tally i.ap { background: var(--purple); }
+.tally i.ng { background: var(--muted); }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.p-new { background: var(--sunken); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+.p-miss { background: var(--blue-tint); color: var(--blue); }
+.p-talk { background: var(--blue); color: #fff; }
+.p-appo { background: var(--purple); color: #fff; }
+.p-drop { background: #eeeff4; color: var(--ink-3); }
+.src { font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-weight: 400; }
+
+/* 詳細 */
+.detail { overflow-y: auto; min-height: 0; }
+.dwrap { max-width: 980px; margin: 0 auto; padding: 18px 24px 60px; display: grid; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.dhead { padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; gap: 10px 20px; align-items: start; }
+.dhead h2 { margin: 0; font-size: 22px; letter-spacing: .01em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dhead .meta { color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.callbtn { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: var(--radius); background: var(--blue); color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: .02em; transition: background .15s; }
+.callbtn:hover { background: var(--blue-hover); }
+.facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.fact { font-size: 12px; padding: 3px 9px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--line); color: var(--ink-2); }
+.fact b { color: var(--ink); }
+.contact { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 4px -20px -18px; }
+.contact > div { padding: 12px 20px; }
+.contact > div + div { border-left: 1px solid var(--line); }
+.contact dt { font-size: 12px; color: var(--ink-3); }
+.contact dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ctitle { font-size: 15px; margin: 0; padding: 14px 18px 8px; display: flex; align-items: center; gap: 8px; }
+.ctitle .meta { font-weight: 400; color: var(--ink-3); font-size: 12px; }
+
+/* 架電の記録 */
+.rec { padding: 4px 18px 16px; display: grid; gap: 12px; }
+.results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rbtn { height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; font-weight: 700; color: var(--ink-2); transition: border-color .15s, background .15s, color .15s; }
+.rbtn:hover { border-color: var(--blue); color: var(--blue); }
+.rbtn[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.rbtn.ap[aria-pressed="true"] { background: var(--purple); border-color: var(--purple); }
+.rbtn.ng[aria-pressed="true"] { background: var(--ink-3); border-color: var(--ink-3); }
+.rec label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-3); }
+.rec input, .rec textarea { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 8px 10px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.rec input:focus, .rec textarea:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-tint); }
+.rec .line { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.save { height: 40px; border: 0; border-radius: var(--radius); background: var(--blue); color: #fff; font-weight: 700; cursor: pointer; }
+.save:hover { background: var(--blue-hover); }
+.save:disabled { background: var(--line-strong); cursor: not-allowed; }
+
+.tl { list-style: none; margin: 0; padding: 4px 18px 14px; }
+.tl li { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.tl li:first-child { border-top: 0; }
+.tl time { font-size: 12px; color: var(--ink-3); line-height: 1.4; }
+.tl .r { font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tl .m { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.empty { color: var(--ink-3); padding: 6px 18px 16px; margin: 0; font-size: 13px; }
+
+/* お客様の情報 */
+.grp { padding: 2px 18px 12px; }
+.grp + .grp { border-top: 1px solid var(--line); padding-top: 10px; }
+.grp h4 { margin: 0 0 4px; font-size: 13px; color: var(--blue); }
+.kv { margin: 0; display: grid; grid-template-columns: 10em minmax(0, 1fr); }
+.kv dt, .kv dd { padding: 6px 0; border-bottom: 1px dashed var(--line); margin: 0; }
+.kv dt { color: var(--ink-3); font-size: 12px; padding-top: 8px; }
+.kv dd { overflow-wrap: anywhere; }
+.kv > :nth-last-child(-n+2) { border-bottom: 0; }
+.memo { white-space: pre-wrap; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 4px 0 6px; font-size: 13px; }
+.memo small { display: block; color: var(--ink-3); font-size: 11px; margin-bottom: 2px; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 12px); opacity: 0; background: var(--ink); color: #fff; border-radius: var(--radius); padding: 10px 14px; display: flex; gap: 14px; align-items: center; box-shadow: 0 8px 24px rgb(20 24 40 / .22); transition: opacity .2s, transform .3s var(--ease); pointer-events: none; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.toast button { background: none; border: 0; color: #c9b8ff; font-weight: 700; cursor: pointer; padding: 0; }
+.back { display: none; }
+.nosel { color: var(--ink-3); text-align: center; padding: 80px 20px; }
+
+@media (max-width: 900px) {
+  body { height: auto; overflow: auto; display: block; }
+  .main { display: block; }
+  .listcol { border-right: 0; }
+  .list { overflow: visible; }
+  .detail { display: none; }
+  body.show-d .listcol, body.show-d .progress { display: none; }
+  body.show-d .detail { display: block; }
+  .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--blue); font-weight: 700; padding: 0; cursor: pointer; }
+  .dwrap { padding: 12px 12px 48px; }
+  .two { grid-template-columns: 1fr; }
+  .dhead { grid-template-columns: 1fr; }
+  .callbtn { justify-content: center; }
+  .contact { grid-template-columns: 1fr; }
+  .contact > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .st-today { margin-left: 0; }
+  .top { padding: 0 12px; gap: 10px; }
+  .top h1 span { display: none; }
+  .sample { display: none; }
+  .search { max-width: none; }
+  .st-row { flex-wrap: nowrap; overflow-x: auto; margin: 12px -12px 0; padding: 0 12px 2px; }
+  .st { flex: none; }
+  .progress { padding: 12px 12px 10px; }
+  .filters select { flex: 1; min-width: 0; }
+  .kv { grid-template-columns: 7.5em minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>顧客リスト<span>アンケート回答者</span></h1>
+  <label class="search"><svg class="svg sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+    <input id="q" type="search" placeholder="名前・電話・住所・メモで探す" aria-label="探す"></label>
+  <span class="sample">見本データ（実在しない人です）</span>
+</header>
+<section class="progress" aria-label="架電の進み具合">
+  <div class="bar" id="bar"></div>
+  <div class="st-row" id="sts"></div>
+</section>
+<div class="main">
+  <section class="listcol">
+    <div class="filters">
+      <select id="fSrc" aria-label="元のリスト"></select>
+      <select id="fArea" aria-label="地域"></select>
+      <select id="fSort" aria-label="並び順">
+        <option value="next">次にかける順</option>
+        <option value="new">回答が新しい順</option>
+        <option value="many">かけた回数が多い順</option>
+      </select>
+      <span class="cnt num" id="cnt"></span>
+    </div>
+    <ul class="list" id="list" role="listbox" aria-label="お客様"></ul>
+  </section>
+  <section class="detail" id="detail"></section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="undo">取り消す</button></div>
+
+<script>
+// ---------- 見本データ（実在しない人。項目と選択肢は元のスプレッドシートと同じ） ----------
+const TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = a => a[Math.floor(rnd() * a.length)];
+const SURN = ['田中','山本','中村','小林','加藤','吉田','山田','松本','井上','木村','清水','山崎','森','池田','橋本','阿部','石川','前田','藤田','岡田','後藤','長谷川','村上','近藤','坂本','遠藤','青木','藤井','西村','福田','太田','三浦','岡本','松田','中川','中野','原田','小野','竹内','金子'];
+const GIVN = ['健太','大輔','翔','拓也','直樹','亮','誠','浩二','美咲','由美','香織','愛','真由美','恵','彩','裕子','智子','達也','雄一','和也','奈々','沙織','陽子','隆'];
+const AREA = { QOL1: ['大阪市生野区','大阪市平野区','東大阪市','八尾市','松原市','岡崎市'], QOL2: ['大阪市東住吉区','八尾市','松原市','東大阪市','大東市','藤井寺市'], T: ['岸和田市','和泉市','貝塚市','泉大津市'], Z: ['東大阪市','松原市','大阪市西淀川区'] };
+const COUNT = { QOL1: 82, QOL2: 81, T: 29, Z: 9 };
+const O = {
+  feel: ['はい', 'はい', 'はい', 'いいえ'],
+  bill: ['月5000円以下', '月5000〜10000円', '月5000〜10000円', '月10000〜15000円', '月15000円以上'],
+  measure: ['節電を徹底する', '照明器具にLEDランプを使用する', '節電を徹底する, 照明器具にLEDランプを使用する', '太陽光パネルや蓄電池を検討（導入）している'],
+  equip: ['ガス給湯器（ガスでお湯を沸かす設備）', '太陽光パネル', '太陽光パネル, 蓄電池', '太陽光パネル, エコキュート（電気でお湯を沸かす設備）', 'エコキュート（電気でお湯を沸かす設備）, IHクッキングヒーター', 'エネファーム（ガスで発電する設備）', '全てなし'],
+  loan: ['フラット35', 'その他の銀行（関西みらい、りそな、三井住友、地方銀行など）', 'その他の銀行（関西みらい、りそな、三井住友、地方銀行など）', '住宅ローンなし'],
+  rate: ['変動金利0.6~0.8%', '変動金利0.8~1.0%', '変動金利1.0%以上', '固定金利1.0%以上'],
+  years: ['15年以下', '15〜20年', '20~25年', '25~30年', '30年以上'],
+  debt: ['1500万円以下', '1500〜2000万円', '2000〜2500万円', '3000~3500万円', '3500~4000万円', '4000万円以上'],
+  considered: ['どちらも検討したことがない', 'どちらも検討したことがない', 'どちらも検討したことがある', '太陽光パネルのみ検討したことがある'],
+  worry: ['金額が高い', '金額が高い', '必要性がいまいち分からない', '置くスペースがない', 'メンテナンス費用が高そう', '元が取れるか不安', 'その他'],
+  time: ['いつでも可能', '土日', '平日19時以降', '平日午前中', '18時以降', '日曜日', '土日祝'],
+  net: ['はい'], netFee: ['5000円前後', '6000円前後', 'わからない'],
+  memo: ['共働き。今すぐは考えていない', '奥様が窓口。昼間がつながりやすい', 'エコキュートのみ可能。パネルはレンタル', '既設の蓄電池のモデル確認が必要', '住宅ローンかなり少ない', '商談済み。連絡ついた'],
+  reg: ['旦那単独 2019年10月 3480万円 変動金利', 'ペアローン 2020年7月 3450万円', 'フラット35 2018年12月 1.41% 借り換え', '旦那単独 2022年6月 4150万円'],
+};
+const PEOPLE = [];
+for (const src of Object.keys(COUNT)) {
+  const span = { QOL1: [2023, 8, 34], QOL2: [2025, 4, 14], T: [2025, 9, 4], Z: [2026, 6, 3] }[src];
+  for (let i = 0; i < COUNT[src]; i++) {
+    const noLoan = rnd() < .14, solarYes = rnd() < .35;
+    const d = new Date(span[0], span[1] - 1 + Math.floor(rnd() * span[2]), 1 + Math.floor(rnd() * 27), 8 + Math.floor(rnd() * 14), Math.floor(rnd() * 60));
+    const p = {
+      id: `${src}-${i + 1}`, src, at: d.toISOString(),
+      name: pick(SURN) + ' ' + pick(GIVN),
+      tel: `090-0000-${String(1000 + Math.floor(rnd() * 8999))}`,
+      addr: pick(AREA[src]) + `本町${1 + Math.floor(rnd() * 5)}-${1 + Math.floor(rnd() * 20)}-${1 + Math.floor(rnd() * 30)}`,
+      time: pick(O.time),
+      bill: pick(O.bill), measure: pick(O.measure),
+      equip: solarYes ? pick(O.equip.slice(1, 4)) : pick([O.equip[0], O.equip[4], O.equip[5], O.equip[6]]),
+      solarAge: solarYes ? pick(['5年未満 経過', '5〜10年 経過', '10年以上 経過']) : '太陽光パネルを設置していない',
+      loan: noLoan ? '住宅ローンなし' : pick(O.loan.slice(0, 3)),
+      rate: noLoan ? '住宅ローンなし' : pick(O.rate),
+      years: noLoan ? '住宅ローンなし' : pick(O.years),
+      debt: noLoan ? '住宅ローン完済している' : pick(O.debt),
+      considered: pick(O.considered), worrySolar: pick(O.worry), worryBatt: pick(O.worry),
+    };
+    p.area = p.addr.match(/^(大阪市.+?区|.+?[市町])/)[1];
+    if (src === 'QOL1') { p.email = `sample${i + 1}@example.com`; p.net = 'はい'; }
+    if (src === 'QOL2') { p.net = 'はい'; if (rnd() < .3) p.netFee = pick(O.netFee); if (rnd() < .25) p.battConsidered = pick(['ある', 'ない']); if (rnd() < .5) p.memo = pick(O.memo); if (rnd() < .2) p.reg = pick(O.reg); if (rnd() < .05) p.gift = '配布済み'; }
+    if (src !== 'QOL2') p.feel = pick(O.feel);
+    if (src === 'T') { if (rnd() < .6) p.lot = `${100 + Math.floor(rnd() * 1800)}-${1 + Math.floor(rnd() * 30)}`; if (rnd() < .4) p.oldStatus = pick(['10/25 不在', '住宅ローンない', 'ドタキャン', '残債が少なすぎる']); if (rnd() < .6) p.reg = pick(O.reg); }
+    if (src === 'Z' && rnd() < .5) p.memo = pick(O.memo);
+    PEOPLE.push(p);
+  }
+}
+
+// ---------- 架電の記録（この試作ではブラウザに保存） ----------
+const RESULTS = [
+  ['miss', '不在', ''], ['vm', '留守電', ''], ['talk', '話せた', ''],
+  ['appo', 'アポ確定', 'ap'], ['ng', '断られた', 'ng'], ['wrong', '対象外', 'ng'],
+];
+const R = Object.fromEntries(RESULTS.map(r => [r[0], r[1]]));
+const KEY = 'candk-list-proto-calls-v1';
+let CALLS = JSON.parse(localStorage.getItem(KEY) || 'null');
+if (!CALLS) { // 見本の履歴を少し入れておく
+  CALLS = {};
+  for (const p of PEOPLE) {
+    const r = rnd(); if (r < .45) continue;
+    const n = 1 + Math.floor(rnd() * 3), log = [];
+    for (let k = 0; k < n; k++) {
+      const d = new Date(TODAY); d.setDate(d.getDate() - (n - k) * 2 - Math.floor(rnd() * 3)); d.setHours(10 + Math.floor(rnd() * 9), Math.floor(rnd() * 60));
+      const last = k === n - 1, x = rnd();
+      const res = !last ? pick(['miss', 'vm']) : x < .45 ? pick(['miss', 'vm']) : x < .65 ? 'talk' : x < .8 ? 'appo' : pick(['ng', 'wrong']);
+      const e = { at: d.toISOString(), res, by: pick(['兼高', '東']), memo: res === 'talk' ? '奥様と話せた。ご主人が戻る土曜にもう一度' : res === 'appo' ? '' : res === 'ng' ? '今は考えていないとのこと' : '' };
+      if (res === 'appo') { const a = new Date(TODAY); a.setDate(a.getDate() + 1 + Math.floor(rnd() * 6)); a.setHours(pick([10, 13, 15, 18])); e.appo = a.toISOString(); }
+      if (['miss', 'vm', 'talk'].includes(res)) { const nx = new Date(TODAY); nx.setDate(nx.getDate() + Math.floor(rnd() * 4) - 1); e.next = ymd(nx); }
+      log.push(e);
+    }
+    CALLS[p.id] = log;
+  }
+  localStorage.setItem(KEY, JSON.stringify(CALLS));
+}
+const save = () => localStorage.setItem(KEY, JSON.stringify(CALLS));
+
+// 段階: 未架電 → つながらない → 話せた → アポ ／ 見送り
+const STAGES = [
+  ['new', '未架電', 'var(--wait)', 'p-new'],
+  ['miss', 'つながらない', 'var(--blue-soft)', 'p-miss'],
+  ['talk', '話せた', 'var(--blue)', 'p-talk'],
+  ['appo', 'アポ', 'var(--purple)', 'p-appo'],
+  ['drop', '見送り', 'var(--muted)', 'p-drop'],
+];
+function stageOf(p) {
+  const log = CALLS[p.id] || []; if (!log.length) return 'new';
+  const r = log[log.length - 1].res;
+  return { miss: 'miss', vm: 'miss', talk: 'talk', appo: 'appo', ng: 'drop', wrong: 'drop' }[r];
+}
+function nextOf(p) { const log = CALLS[p.id] || []; return log.length ? log[log.length - 1].next || null : null; }
+function isDue(p) { const s = stageOf(p); if (s === 'new') return true; const n = nextOf(p); return !!n && n <= ymd(TODAY) && (s === 'miss' || s === 'talk'); }
+
+// ---------- 表示の道具 ----------
+function ymd(d) { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const md = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const wd = iso => '日月火水木金土'[new Date(iso).getDay()];
+function rel(dstr) {
+  const d = new Date(dstr + 'T00:00:00'), diff = Math.round((d - TODAY) / 864e5);
+  return diff < 0 ? `${-diff}日遅れ` : diff === 0 ? '今日' : diff === 1 ? '明日' : `${md(d.toISOString())}（${wd(d.toISOString())}）`;
+}
+const ICON = {
+  phone: '<path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
+  map: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  back: '<path d="m14.5 6-6 6 6 6"/>',
+};
+const icon = (n, c = '') => `<svg class="svg ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+const stagePill = s => { const st = STAGES.find(x => x[0] === s); return `<span class="pill ${st[3]}">${st[1]}</span>`; };
+const short = v => String(v || '').replace(/（.*?）/g, '').replace(/ 経過/, '');
+
+// ---------- 状態 ----------
+const F = { stage: 'all', today: false, src: 'all', area: 'all', sort: 'next', q: '' };
+let SEL = null, LAST = null, DRAFT = { res: null };
+
+function filtered() {
+  const q = F.q.trim();
+  let a = PEOPLE.filter(p => (F.src === 'all' || p.src === F.src) && (F.area === 'all' || p.area === F.area)
+    && (F.stage === 'all' || stageOf(p) === F.stage) && (!F.today || isDue(p))
+    && (!q || [p.name, p.tel, p.tel.replaceAll('-', ''), p.addr, p.memo, p.reg, ...(CALLS[p.id] || []).map(c => c.memo)].some(v => v && String(v).includes(q))));
+  const order = { new: 1, miss: 0, talk: 0, appo: 3, drop: 4 };
+  if (F.sort === 'next') a.sort((x, y) => {
+    const nx = nextOf(x) || (stageOf(x) === 'new' ? '9998' : '9999'), ny = nextOf(y) || (stageOf(y) === 'new' ? '9998' : '9999');
+    return order[stageOf(x)] - order[stageOf(y)] || nx.localeCompare(ny) || y.at.localeCompare(x.at);
+  });
+  if (F.sort === 'new') a.sort((x, y) => y.at.localeCompare(x.at));
+  if (F.sort === 'many') a.sort((x, y) => (CALLS[y.id] || []).length - (CALLS[x.id] || []).length);
+  return a;
+}
+
+function renderProgress() {
+  const base = PEOPLE.filter(p => (F.src === 'all' || p.src === F.src) && (F.area === 'all' || p.area === F.area));
+  const n = Object.fromEntries(STAGES.map(s => [s[0], base.filter(p => stageOf(p) === s[0]).length]));
+  const total = base.length || 1;
+  document.getElementById('bar').innerHTML = STAGES.map(s => n[s[0]] ? `<i style="width:${n[s[0]] / total * 100}%;background:${s[2]}" title="${s[1]} ${n[s[0]]}件"></i>` : '').join('');
+  const called = base.length - n.new, due = base.filter(isDue).length;
+  document.getElementById('sts').innerHTML =
+    `<button class="st" data-stage="all" aria-pressed="${F.stage === 'all'}">全件 <b class="num">${base.length}</b><span class="num" style="font-size:12px">（かけた ${called}）</span></button>` +
+    STAGES.map(s => `<button class="st" data-stage="${s[0]}" aria-pressed="${F.stage === s[0]}"><span class="dot" style="background:${s[2]}"></span>${s[1]} <b class="num">${n[s[0]]}</b></button>`).join('') +
+    `<button class="st st-today" data-today aria-pressed="${F.today}">今日かける <b class="num">${due}</b></button>`;
+}
+
+function tally(p) {
+  const log = CALLS[p.id] || []; if (!log.length) return '';
+  const cls = { miss: '', vm: '', talk: 'ok', appo: 'ap', ng: 'ng', wrong: 'ng' };
+  return `<span class="tally" title="${log.length}回かけた">${log.slice(-6).map(c => `<i class="${cls[c.res]}"></i>`).join('')}</span>`;
+}
+function renderList() {
+  const a = filtered();
+  document.getElementById('cnt').textContent = `${a.length}件`;
+  document.getElementById('list').innerHTML = a.length ? a.map(p => {
+    const s = stageOf(p), nx = nextOf(p), log = CALLS[p.id] || [];
+    const last = log[log.length - 1];
+    let when = '';
+    if (s === 'appo') when = `<span class="when due">アポ ${md(last.appo)} ${hm(last.appo)}</span>`;
+    else if (nx && (s === 'miss' || s === 'talk')) when = `<span class="when ${nx <= ymd(TODAY) ? 'due' : ''}">次 ${rel(nx)}</span>`;
+    else if (s === 'new') when = `<span class="when">${esc(short(p.time))}</span>`;
+    return `<li class="row" role="option" data-id="${p.id}" aria-selected="${p.id === SEL}" tabindex="-1">
+      <div class="nm"><span>${esc(p.name)}</span><span class="src">${p.src}</span></div>
+      <div class="sub">${esc(p.area)}・${esc(short(p.bill))}・${p.loan === '住宅ローンなし' ? 'ローンなし' : 'ローン残 ' + esc(p.debt)}</div>
+      <div class="right">${stagePill(s)}${when}${tally(p)}</div></li>`;
+  }).join('') : '<li class="nosel">条件に合うお客様はいません。</li>';
+}
+
+function kv(rows) {
+  const r = rows.filter(([, v]) => v != null && v !== '');
+  return r.length ? `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '';
+}
+function renderDetail() {
+  const el = document.getElementById('detail');
+  const p = PEOPLE.find(x => x.id === SEL);
+  if (!p) { el.innerHTML = '<p class="nosel">左の一覧からお客様を選ぶと、ここに詳しく出ます。</p>'; return; }
+  const log = CALLS[p.id] || [], s = stageOf(p);
+  const facts = [
+    ['電気代', short(p.bill).replace('月', '')],
+    p.solarAge !== '太陽光パネルを設置していない' ? ['太陽光', short(p.solarAge)] : ['太陽光', 'なし'],
+    p.loan === '住宅ローンなし' ? ['ローン', 'なし'] : ['ローン残', `${p.debt}・${p.years}`],
+    p.loan !== '住宅ローンなし' && ['金利', p.rate],
+    ['検討', short(p.considered).replace('したことがある', 'あり').replace('したことがない', 'なし')],
+  ].filter(Boolean);
+  const draft = DRAFT.res;
+  const rec = `<section class="card"><h3 class="ctitle">架電を記録</h3>
+    <div class="rec">
+      <div class="results" role="group" aria-label="電話の結果">${RESULTS.map(([k, l, c]) => `<button type="button" class="rbtn ${c}" data-res="${k}" aria-pressed="${draft === k}">${l}</button>`).join('')}</div>
+      ${draft === 'appo' ? `<label>アポの日時<input type="datetime-local" id="appoAt"></label>` : ''}
+      ${['miss', 'vm', 'talk'].includes(draft) ? `<label>次にかける日<input type="date" id="nextAt" value="${ymd(new Date(TODAY.getTime() + 864e5))}"></label>` : ''}
+      <label>メモ<textarea id="memo" rows="2" placeholder="話した内容・家族構成・次に聞くこと"></textarea></label>
+      <button class="save" id="saveCall" ${draft ? '' : 'disabled'}>${draft ? `「${R[draft]}」で記録する` : '結果を選んでください'}</button>
+    </div></section>`;
+  const hist = `<section class="card"><h3 class="ctitle">架電の履歴 <span class="meta">${log.length ? `${log.length}回` : ''}</span></h3>
+    ${log.length ? `<ol class="tl">${log.slice().reverse().map(c => `<li><time class="num">${md(c.at)}（${wd(c.at)}）<br>${hm(c.at)}</time><div>
+      <div class="r">${R[c.res]}${c.appo ? `<span class="pill p-appo">${md(c.appo)} ${hm(c.appo)} 訪問</span>` : ''}${c.next ? `<span class="meta" style="font-weight:400;color:var(--ink-3);font-size:12px">次 ${rel(c.next)}</span>` : ''}</div>
+      ${c.memo ? `<div class="m">${esc(c.memo)}</div>` : ''}<div class="m" style="font-size:12px;color:var(--ink-3)">${esc(c.by)}</div></div></li>`).join('')}</ol>` : '<p class="empty">まだ電話していません。</p>'}</section>`;
+  const memos = [
+    p.memo && ['メモ（元のリスト）', p.memo], p.reg && ['登記で調べたローン', p.reg], p.oldStatus && ['進捗（元のリスト）', p.oldStatus],
+  ].filter(Boolean);
+  const info = `<section class="card"><h3 class="ctitle">お客様の情報 <span class="meta">アンケートの回答</span></h3>
+    ${memos.length ? `<div class="grp">${memos.map(([k, v]) => `<div class="memo"><small>${k}</small>${esc(v)}</div>`).join('')}</div>` : ''}
+    <div class="grp"><h4>住宅ローン</h4>${kv([['ローンの種類', p.loan], ['金利', p.rate], ['残りの年数', p.years], ['残っている額', p.debt]])}</div>
+    <div class="grp"><h4>電気と家</h4>${kv([['電気代が高いと感じる', p.feel], ['月の電気代', p.bill], ['電気代の対策', p.measure], ['家の設備', p.equip], ['太陽光を付けて', p.solarAge], ['ネット回線', p.net], ['月のネット料金', p.netFee]])}</div>
+    <div class="grp"><h4>太陽光・蓄電池の検討</h4>${kv([['検討したことは', p.considered], ['蓄電池の検討', p.battConsidered], ['太陽光で迷う点', p.worrySolar], ['蓄電池で迷う点', p.worryBatt]])}</div>
+    <div class="grp"><h4>回答の記録</h4>${kv([['元のリスト', p.src], ['回答した日', `${new Date(p.at).toLocaleDateString('ja-JP')} ${hm(p.at)}`], ['メール', p.email], ['地番', p.lot], ['商品券', p.gift]])}</div>
+  </section>`;
+  el.innerHTML = `<div class="dwrap">
+    <button class="back" id="back">${icon('back', 'sm')}一覧に戻る</button>
+    <section class="card dhead">
+      <div><h2>${esc(p.name)} ${stagePill(s)}</h2><div class="meta">${esc(p.area)}・${p.src}・${new Date(p.at).toLocaleDateString('ja-JP')} 回答</div></div>
+      <a class="callbtn num" href="tel:${p.tel.replaceAll('-', '')}">${icon('phone')}${esc(p.tel)}</a>
+      <div class="facts">${facts.map(([k, v]) => `<span class="fact">${k} <b>${esc(v)}</b></span>`).join('')}</div>
+      <dl class="contact">
+        <div><dt>つながりやすい時間</dt><dd>${esc(p.time)}</dd></div>
+        <div><dt>住所</dt><dd>${esc(p.addr)} <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.addr)}" target="_blank" rel="noopener" style="font-weight:400;font-size:12px;white-space:nowrap">${icon('map', 'sm')}地図</a></dd></div>
+        <div><dt>かけた回数</dt><dd class="num">${log.length}回${log.length ? `（最後 ${md(log[log.length - 1].at)}）` : ''}</dd></div>
+      </dl>
+    </section>
+    <div class="two"><div style="display:grid;gap:14px">${rec}${hist}</div>${info}</div>
+  </div>`;
+}
+
+function renderFilters() {
+  document.getElementById('fSrc').innerHTML = `<option value="all">すべてのリスト</option>` + Object.keys(COUNT).map(s => `<option value="${s}" ${F.src === s ? 'selected' : ''}>${s}（${COUNT[s]}）</option>`).join('');
+  const areas = [...new Set(PEOPLE.filter(p => F.src === 'all' || p.src === F.src).map(p => p.area))].sort();
+  if (!areas.includes(F.area)) F.area = 'all';
+  document.getElementById('fArea').innerHTML = `<option value="all">すべての地域</option>` + areas.map(a => `<option ${F.area === a ? 'selected' : ''}>${a}</option>`).join('');
+}
+function renderAll() { renderProgress(); renderFilters(); renderList(); renderDetail(); }
+
+// ---------- 操作 ----------
+const toast = (msg, undo) => {
+  const t = document.getElementById('toast'); document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('undo').hidden = !undo; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 5000);
+};
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-stage]'); if (st) { F.stage = st.dataset.stage; renderProgress(); renderList(); return; }
+  if (e.target.closest('[data-today]')) { F.today = !F.today; renderProgress(); renderList(); return; }
+  const row = e.target.closest('.row'); if (row) { SEL = row.dataset.id; DRAFT = { res: null }; document.body.classList.add('show-d'); renderList(); renderDetail(); document.getElementById('detail').scrollTop = 0; if (innerWidth <= 900) scrollTo(0, 0); return; }
+  const rb = e.target.closest('[data-res]'); if (rb) { const memo = document.getElementById('memo')?.value; DRAFT.res = DRAFT.res === rb.dataset.res ? null : rb.dataset.res; renderDetail(); if (memo) document.getElementById('memo').value = memo; return; }
+  if (e.target.closest('#saveCall')) {
+    const res = DRAFT.res; if (!res) return;
+    const c = { at: new Date().toISOString(), res, by: '東', memo: document.getElementById('memo').value.trim() };
+    const nx = document.getElementById('nextAt')?.value; if (nx) c.next = nx;
+    const ap = document.getElementById('appoAt')?.value; if (res === 'appo') { if (!ap) { toast('アポの日時を入れてください'); return; } c.appo = new Date(ap).toISOString(); }
+    (CALLS[SEL] ||= []).push(c); save(); LAST = SEL; DRAFT = { res: null };
+    renderProgress(); renderList(); renderDetail();
+    toast(`${PEOPLE.find(p => p.id === SEL).name}さん：「${R[res]}」を記録しました`, true); return;
+  }
+  if (e.target.closest('#undo') && LAST) { CALLS[LAST].pop(); if (!CALLS[LAST].length) delete CALLS[LAST]; save(); LAST = null; renderAll(); toast('取り消しました'); return; }
+  if (e.target.closest('#back')) { document.body.classList.remove('show-d'); return; }
+});
+document.getElementById('q').addEventListener('input', e => { F.q = e.target.value; renderList(); });
+document.getElementById('fSrc').addEventListener('change', e => { F.src = e.target.value; renderAll(); });
+document.getElementById('fArea').addEventListener('change', e => { F.area = e.target.value; renderProgress(); renderList(); });
+document.getElementById('fSort').addEventListener('change', e => { F.sort = e.target.value; renderList(); });
+document.addEventListener('keydown', e => {
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  e.preventDefault(); const a = filtered(); const i = a.findIndex(p => p.id === SEL);
+  const n = a[Math.max(0, Math.min(a.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (!n) return;
+  SEL = n.id; DRAFT = { res: null }; renderList(); renderDetail(); document.querySelector(`.row[data-id="${n.id}"]`)?.scrollIntoView({ block: 'nearest' });
+});
+SEL = filtered()[0]?.id; renderAll();
+</script>
+</body>
+</html>
